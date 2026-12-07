@@ -48,20 +48,11 @@ def _resumir_exame(exame, nome_exibicao):
 
 
 def gerar_orientacao_nutricional(paciente, topico_id):
-    """
-    Motor determinístico baseado nas diretrizes KDIGO e KDOQI.
-    Retorna um dicionário rastreável com:
-      - topico_titulo
-      - contexto_clinico
-      - regras_acionadas (lista de códigos)
-      - blocos_resposta (lista de parágrafos/alertas)
-      - nivel_alerta ('normal', 'atencao', 'critico')
-    """
+    """Avalia o perfil e os exames válidos do paciente segundo diretrizes KDIGO e KDOQI."""
     regras_acionadas = []
     blocos = []
     nivel_alerta = 'normal'
 
-    # Coleta últimos exames relevantes
     ex_potassio = _buscar_ultimo_exame(paciente, 'POTASSIO')
     ex_fosforo = _buscar_ultimo_exame(paciente, 'FOSFORO')
     ex_glicemia = _buscar_ultimo_exame(paciente, 'GLICEMIA')
@@ -71,7 +62,7 @@ def gerar_orientacao_nutricional(paciente, topico_id):
     ex_hdl = _buscar_ultimo_exame(paciente, 'HDL')
     ex_albumina = _buscar_ultimo_exame(paciente, 'ALBUMINA')
 
-    # Monta snapshot do contexto clínico usado na decisão (rastreabilidade)
+    # Registra os parâmetros considerados para rastreabilidade no histórico
     comorbidades = paciente.comorbidades_ativas
     comorb_str = ", ".join(comorbidades) if comorbidades else "Nenhuma informada"
     imc_str = f"{paciente.imc} kg/m²" if paciente.imc else "Não calculado"
@@ -86,9 +77,7 @@ def gerar_orientacao_nutricional(paciente, topico_id):
         _resumir_exame(ex_albumina, "Albumina"),
     ]
 
-    # =========================================================================
-    # 1. REGRAS ESPECÍFICAS POR TÓPICO SELECIONADO
-    # =========================================================================
+    # Avaliação específica conforme o tópico selecionado
     if topico_id == 'POTASSIO':
         topico_titulo = 'Potássio nos alimentos'
         if not ex_potassio or not ex_potassio.esta_valido:
@@ -104,6 +93,7 @@ def gerar_orientacao_nutricional(paciente, topico_id):
                 "prefira vegetais cozidos em água (descartando a água do cozimento) e atualize seu exame."
             )
         elif ex_potassio.momento_coleta == 'POS_DIALISE':
+            # Coleta pós-diálise apresenta redução transitória e não reflete o nível basal pré-sessão
             regras_acionadas.append('R_POT_POS_DIALISE')
             nivel_alerta = 'atencao'
             blocos.append(
@@ -301,6 +291,7 @@ def gerar_orientacao_nutricional(paciente, topico_id):
             "Na hemodiálise, há perda de aminoácidos durante as sessões, tornando essencial garantir um bom aporte "
             "proteico diário para preservar massa muscular e imunidade (KDOQI 2020)."
         )
+        # Albumina < 3,8 g/dL sinaliza risco nutricional e bloqueia restrições severas
         if ex_albumina and ex_albumina.esta_valido and float(ex_albumina.valor) < 3.8:
             regras_acionadas.append('R_TRAVA_HIPOALBUMINEMIA')
             nivel_alerta = 'atencao'
@@ -316,7 +307,7 @@ def gerar_orientacao_nutricional(paciente, topico_id):
                 "ultraprocessadas (embutidos) pelo excesso de sódio e aditivos de fósforo."
             )
 
-    else:  # GERAL_SODIO
+    else:
         topico_titulo = 'Orientações gerais e controle de sal'
         regras_acionadas.append('R_GERAL_SODIO')
         blocos.append(
@@ -328,11 +319,7 @@ def gerar_orientacao_nutricional(paciente, topico_id):
             "orégano, alecrim, limão). Nunca utilize 'sal light' ou substitutos do sal, pois contêm cloreto de potássio."
         )
 
-    # =========================================================================
-    # 2. CRUZAMENTO TRANSVERSAL DE COMORBIDADES E TRAVAS GLOBAIS DE SEGURANÇA
-    # =========================================================================
-
-    # Trava global de Hipoalbuminemia mesmo quando o usuário pergunta sobre outro tema
+    # Cruzamento transversal de comorbidades e travas globais de segurança
     if (
         topico_id != 'PROTEINA_NUTRICAO'
         and ex_albumina
@@ -347,7 +334,6 @@ def gerar_orientacao_nutricional(paciente, topico_id):
             "evite restrições alimentares severas ao aplicar as orientações acima e mantenha boa ingestão de proteínas naturais."
         )
 
-    # Cruzamento com Diabetes Mellitus
     if paciente.tem_diabetes and topico_id != 'GLICEMIA':
         regras_acionadas.append('R_CROSS_DIABETES')
         blocos.append(
@@ -355,7 +341,6 @@ def gerar_orientacao_nutricional(paciente, topico_id):
             "com menor teor de potássio ou lanches), evite versões açucaradas, sucos ou doces para não descompensar sua glicemia."
         )
 
-    # Cruzamento com Hipertensão Arterial
     if paciente.tem_hipertensao and topico_id != 'GERAL_SODIO':
         regras_acionadas.append('R_CROSS_HIPERTENSAO')
         blocos.append(
@@ -363,7 +348,6 @@ def gerar_orientacao_nutricional(paciente, topico_id):
             "e jamais utilize substitutos de sal à base de potássio."
         )
 
-    # Cruzamento com Dislipidemia
     if paciente.tem_dislipidemia and topico_id != 'LIPIDIOS':
         regras_acionadas.append('R_CROSS_DISLIPIDEMIA')
         blocos.append(
@@ -371,7 +355,7 @@ def gerar_orientacao_nutricional(paciente, topico_id):
             "frituras e gorduras saturadas no preparo dos alimentos."
         )
 
-    # Trava de segurança para Obesidade / IMC >= 30 na hemodiálise
+    # Evita recomendação de perda de peso restritiva na hemodiálise devido ao risco de catabolismo
     if paciente.tem_obesidade or (paciente.imc is not None and paciente.imc >= 30.0):
         regras_acionadas.append('R_CROSS_TRAVA_OBESIDADE')
         blocos.append(
@@ -380,7 +364,6 @@ def gerar_orientacao_nutricional(paciente, topico_id):
             "hemodiálise sem supervisão especializada devido ao risco de perda de massa muscular."
         )
 
-    # Rodapé ético obrigatório
     blocos.append(
         "Nota educativa: Esta orientação foi gerada automaticamente com base nas diretrizes KDIGO e KDOQI e nos "
         "dados cadastrados no seu perfil. Ela não constitui prescrição dietética e não substitui seu médico ou nutricionista."
