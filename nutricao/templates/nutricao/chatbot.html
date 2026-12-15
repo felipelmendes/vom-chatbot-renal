@@ -1,0 +1,220 @@
+{% extends 'nutricao/base.html' %}
+
+{% block title %}Assistente VOM | Conversa{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card card-vom overflow-hidden">
+            <div class="p-3 d-flex justify-content-between align-items-center text-white" style="background-color: var(--vom-primary);">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="rounded-circle d-flex align-items-center justify-content-center bg-white" style="width: 40px; height: 40px; color: var(--vom-primary);">
+                        <i class="bi bi-heart-pulse-fill fs-5"></i>
+                    </div>
+                    <div>
+                        <h1 class="h6 fw-bold mb-0">Assistente VOM</h1>
+                        <small class="opacity-75">Orientação Nutricional • Online</small>
+                    </div>
+                </div>
+
+                <form method="post" class="m-0">
+                    {% csrf_token %}
+                    <input type="hidden" name="acao" value="limpar_tela">
+                    <button type="submit" class="btn btn-sm btn-outline-light" title="Limpa apenas a tela atual (mantém o histórico salvo)">
+                        <i class="bi bi-arrow-clockwise me-1"></i>Nova conversa
+                    </button>
+                </form>
+            </div>
+
+            <div class="chat-window" id="chatWindow">
+                <div class="msg-row-bot">
+                    <div class="bubble-bot">
+                        <p class="mb-2">
+                            Olá, <strong>{{ perfil.nome_completo }}</strong>! Eu sou o <strong>VOM</strong> (Voz de Orientação e Moderação).
+                        </p>
+                        <p class="mb-0">
+                            Estou aqui para te ajudar com orientações nutricionais baseadas nos seus exames e diretrizes clínicas. Escolha um tema no balão abaixo para começarmos:
+                        </p>
+                    </div>
+                </div>
+
+                {% for item in mensagens_anteriores %}
+                    <div class="msg-row-user">
+                        <div class="bubble-user">
+                            <span>{{ item.topico_selecionado }}</span>
+                            <span class="bubble-time">{{ item.criado_em|date:"H:i" }}</span>
+                        </div>
+                    </div>
+
+                    <div class="msg-row-bot">
+                        <div class="bubble-bot">
+                            <div style="white-space: pre-line;">{{ item.resposta_gerada }}</div>
+
+                            <details class="mt-2 pt-2 border-top small text-muted">
+                                <summary style="cursor: pointer;">Critérios clínicos (KDIGO / KDOQI)</summary>
+                                <div class="mt-1">
+                                    <div><strong>Dados:</strong> {{ item.contexto_clinico_usado }}</div>
+                                    <div><strong>Regras:</strong> <code>{{ item.regras_acionadas }}</code></div>
+                                </div>
+                            </details>
+                            <span class="bubble-time">{{ item.criado_em|date:"H:i" }}</span>
+                        </div>
+                    </div>
+                {% endfor %}
+
+                <!-- Balão de escolha do usuário alinhado à direita -->
+                <div class="in-chat-options-row" id="activeOptionsBlock">
+                    <div class="options-user-bubble">
+                        <span class="options-hint"><i class="bi bi-hand-index-thumb me-1"></i>Toque em uma opção para enviar:</span>
+                        {% for topico in topicos %}
+                            <button type="button" class="btn btn-chat-option" data-topico="{{ topico.id }}">
+                                {{ topico.titulo }}
+                            </button>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const chatWindow = document.getElementById('chatWindow');
+        const csrfToken = '{{ csrf_token }}';
+
+        function rolarParaFinal() {
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        function removerOpcoesAnteriores() {
+            const blocoAntigo = document.getElementById('activeOptionsBlock');
+            if (blocoAntigo) {
+                blocoAntigo.remove();
+            }
+        }
+
+        function adicionarBalaoUsuario(texto, hora) {
+            const row = document.createElement('div');
+            row.className = 'msg-row-user';
+            row.innerHTML = `
+                <div class="bubble-user">
+                    <span>${texto}</span>
+                    ${hora ? `<span class="bubble-time">${hora}</span>` : ''}
+                </div>
+            `;
+            chatWindow.appendChild(row);
+            rolarParaFinal();
+        }
+
+        function mostrarDigitando() {
+            const row = document.createElement('div');
+            row.className = 'msg-row-bot';
+            row.id = 'typingIndicator';
+            row.innerHTML = `
+                <div class="bubble-bot text-muted fst-italic py-2 px-3">
+                    VOM analisando seus dados...
+                </div>
+            `;
+            chatWindow.appendChild(row);
+            rolarParaFinal();
+        }
+
+        function removerDigitando() {
+            const el = document.getElementById('typingIndicator');
+            if (el) el.remove();
+        }
+
+        function adicionarBalaoBot(data) {
+            const row = document.createElement('div');
+            row.className = 'msg-row-bot';
+
+            const paragrafosHtml = data.blocos_resposta.map((p, idx) => {
+                const isUltimo = idx === data.blocos_resposta.length - 1;
+                return `<p class="${isUltimo ? 'small text-muted border-top pt-2 mt-2 mb-0' : 'mb-2'}">${p}</p>`;
+            }).join('');
+
+            const criteriosHtml = data.hora ? `
+                <details class="mt-2 pt-2 border-top small text-muted">
+                    <summary style="cursor: pointer;">Critérios clínicos (KDIGO / KDOQI)</summary>
+                    <div class="mt-1">
+                        <div><strong>Dados:</strong> ${data.contexto_clinico}</div>
+                        <div><strong>Regras:</strong> <code>${data.regras_acionadas}</code></div>
+                    </div>
+                </details>
+            ` : '';
+
+            row.innerHTML = `
+                <div class="bubble-bot alerta-${data.nivel_alerta}">
+                    ${paragrafosHtml}
+                    ${criteriosHtml}
+                    ${data.hora ? `<span class="bubble-time">${data.hora}</span>` : ''}
+                </div>
+            `;
+            chatWindow.appendChild(row);
+            rolarParaFinal();
+        }
+
+        function renderizarNovasOpcoesNaConversa(opcoes) {
+            const row = document.createElement('div');
+            row.className = 'in-chat-options-row';
+            row.id = 'activeOptionsBlock';
+
+            const bubble = document.createElement('div');
+            bubble.className = 'options-user-bubble';
+            bubble.innerHTML = `<span class="options-hint"><i class="bi bi-hand-index-thumb me-1"></i>Toque em uma opção para enviar:</span>`;
+
+            opcoes.forEach(op => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'btn btn-chat-option';
+                btn.dataset.topico = op.id;
+                btn.textContent = op.titulo;
+                bubble.appendChild(btn);
+            });
+
+            row.appendChild(bubble);
+            chatWindow.appendChild(row);
+            rolarParaFinal();
+        }
+
+        chatWindow.addEventListener('click', async function (e) {
+            const btn = e.target.closest('.btn-chat-option');
+            if (!btn) return;
+
+            const topicoId = btn.dataset.topico;
+            const tituloEscolha = btn.textContent.trim();
+
+            removerOpcoesAnteriores();
+            adicionarBalaoUsuario(tituloEscolha, '');
+            mostrarDigitando();
+
+            try {
+                const response = await fetch("{% url 'chatbot' %}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify({ topico_id: topicoId })
+                });
+
+                const data = await response.json();
+
+                setTimeout(() => {
+                    removerDigitando();
+                    adicionarBalaoBot(data);
+                    renderizarNovasOpcoesNaConversa(data.proximas_opcoes);
+                }, 400);
+            } catch (err) {
+                removerDigitando();
+            }
+        });
+
+        rolarParaFinal();
+    });
+</script>
+{% endblock %}

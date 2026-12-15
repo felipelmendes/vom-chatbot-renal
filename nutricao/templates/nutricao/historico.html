@@ -1,0 +1,40 @@
+{% extends 'nutricao/base.html' %}
+
+{% block title %}Histórico | VOM{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1" style="color: var(--vom-primary);">Histórico de Orientações</h1>
+        <p class="text-muted small mb-0">Registro completo das consultas realizadas e regras aplicadas.</p>
+    </div>
+    <a href="{% url 'chatbot' %}" class="btn btn-vom-primary">Nova Consulta</a>
+</div>
+
+{% if interacoes %}
+    <div class="d-grid gap-3">
+        {% for item in interacoes %}
+            <div class="card card-vom p-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+                    <h2 class="h6 fw-bold mb-0" style="color: var(--vom-primary);">{{ item.topico_selecionado }}</h2>
+                    <span class="small text-muted">{{ item.criado_em|date:"d/m/Y \à\s H:i" }}</span>
+                </div>
+
+                <div style="white-space: pre-line;" class="mb-3">{{ item.resposta_gerada }}</div>
+
+                <div class="p-2 px-3 rounded bg-light border small text-muted">
+                    <strong>Contexto:</strong> {{ item.contexto_clinico_usado }}<br>
+                    <strong>Regras:</strong> <code>{{ item.regras_acionadas }}</code>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="card card-vom p-5 text-center">
+        <p class="text-muted mb-3">Nenhuma orientação registrada ainda.</p>
+        <div>
+            <a href="{% url 'chatbot' %}" class="btn btn-vom-accent">Acessar Assistente VOM</a>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

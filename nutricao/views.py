@@ -1,10 +1,12 @@
+import json
+from django.http import JsonResponse
 from django.shortcuts import render, redirect
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from .models import PerfilPaciente, ExameLaboratorial, HistoricoInteracao
 from .forms import CadastroUsuarioForm, PerfilPacienteForm, ExameLaboratorialForm
-from .rules import TOPICOS_DISPONIVEIS, gerar_orientacao_nutricional
+from .rules import TOPICOS_PRINCIPAIS, TODOS_TOPICOS_TITULOS, gerar_orientacao_nutricional
 
 
 def _obter_ou_criar_perfil(user):
@@ -36,7 +38,6 @@ def cadastro_view(request):
 def dashboard_view(request):
     perfil = _obter_ou_criar_perfil(request.user)
 
-    # Busca o último exame cadastrado de cada tipo
     ultimos_exames = []
     for codigo, nome in ExameLaboratorial.TIPO_EXAME_CHOICES:
         exame = perfil.exames.filter(tipo_exame=codigo).first()
@@ -97,27 +98,52 @@ def exames_view(request):
 @login_required
 def chatbot_view(request):
     perfil = _obter_ou_criar_perfil(request.user)
-    resultado_atual = None
 
-    if request.method == 'POST':
-        topico_id = request.POST.get('topico_id')
-        ids_validos = [t['id'] for t in TOPICOS_DISPONIVEIS]
+    # Limpa apenas a visualização atual do chat (mantém o histórico salvo no banco)
+    if request.method == 'POST' and request.POST.get('acao') == 'limpar_tela':
+        request.session['chat_limpo_apos_id'] = perfil.interacoes.first().id if perfil.interacoes.exists() else 0
+        return redirect('chatbot')
 
-        if topico_id in ids_validos:
-            resultado_atual = gerar_orientacao_nutricional(perfil, topico_id)
+    # Responde às requisições assíncronas (fetch) do chat sem recarregar a página
+    if request.method == 'POST' and request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        dados = json.loads(request.body.decode('utf-8'))
+        topico_id = dados.get('topico_id')
 
-            HistoricoInteracao.objects.create(
+        if topico_id != 'MENU_PRINCIPAL' and topico_id not in TODOS_TOPICOS_TITULOS:
+            return JsonResponse({'erro': 'Tópico inválido.'}, status=400)
+
+        resultado = gerar_orientacao_nutricional(perfil, topico_id)
+        hora_atual = ''
+
+        if resultado.get('salvar_historico'):
+            interacao = HistoricoInteracao.objects.create(
                 paciente=perfil,
-                topico_selecionado=resultado_atual['topico_titulo'],
-                contexto_clinico_usado=resultado_atual['contexto_clinico'],
-                regras_acionadas=resultado_atual['regras_acionadas'],
-                resposta_gerada="\n\n".join(resultado_atual['blocos_resposta'])
+                topico_selecionado=resultado['topico_titulo'],
+                contexto_clinico_usado=resultado['contexto_clinico'],
+                regras_acionadas=resultado['regras_acionadas'],
+                resposta_gerada="\n\n".join(resultado['blocos_resposta'])
             )
+            hora_atual = interacao.criado_em.strftime('%H:%M')
+
+        return JsonResponse({
+            'topico_titulo': resultado['topico_titulo'],
+            'blocos_resposta': resultado['blocos_resposta'],
+            'nivel_alerta': resultado['nivel_alerta'],
+            'contexto_clinico': resultado['contexto_clinico'],
+            'regras_acionadas': resultado['regras_acionadas'],
+            'proximas_opcoes': resultado['proximas_opcoes'],
+            'hora': hora_atual,
+        })
+
+    limpo_apos_id = request.session.get('chat_limpo_apos_id', 0)
+    mensagens_anteriores = list(
+        perfil.interacoes.filter(id__gt=limpo_apos_id).order_by('criado_em')[:15]
+    )
 
     return render(request, 'nutricao/chatbot.html', {
         'perfil': perfil,
-        'topicos': TOPICOS_DISPONIVEIS,
-        'resultado': resultado_atual,
+        'topicos': TOPICOS_PRINCIPAIS,
+        'mensagens_anteriores': mensagens_anteriores,
     })
 
 

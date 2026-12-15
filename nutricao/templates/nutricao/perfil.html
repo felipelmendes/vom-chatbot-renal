@@ -1,0 +1,87 @@
+{% extends 'nutricao/base.html' %}
+
+{% block title %}Perfil Clínico | VOM{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card card-vom p-4">
+            <h1 class="h4 fw-bold mb-1" style="color: var(--vom-primary);">Perfil Clínico e Comorbidades</h1>
+            <p class="text-muted small mb-4">
+                Essas informações permitem que o VOM realize o cruzamento seguro entre suas condições de saúde.
+            </p>
+
+            <form method="post" novalidate>
+                {% csrf_token %}
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-8">
+                        <label for="{{ form.nome_completo.id_for_label }}" class="form-label fw-semibold">{{ form.nome_completo.label }}</label>
+                        {{ form.nome_completo }}
+                        {% for error in form.nome_completo.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="{{ form.data_nascimento.id_for_label }}" class="form-label fw-semibold">{{ form.data_nascimento.label }}</label>
+                        {{ form.data_nascimento }}
+                        {% for error in form.data_nascimento.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="{{ form.peso_kg.id_for_label }}" class="form-label fw-semibold">{{ form.peso_kg.label }}</label>
+                        {{ form.peso_kg }}
+                        {% for error in form.peso_kg.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="{{ form.altura_m.id_for_label }}" class="form-label fw-semibold">{{ form.altura_m.label }}</label>
+                        {{ form.altura_m }}
+                        {% for error in form.altura_m.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                    </div>
+                </div>
+
+                <h2 class="h6 fw-bold mb-3" style="color: var(--vom-primary);">Comorbidades Associadas</h2>
+                <div class="row g-2 mb-4">
+                    <div class="col-sm-6">
+                        <div class="form-check p-3 border rounded bg-light">
+                            {{ form.tem_diabetes }}
+                            <label class="form-check-label fw-semibold ms-1" for="{{ form.tem_diabetes.id_for_label }}">
+                                Diabetes Mellitus
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-check p-3 border rounded bg-light">
+                            {{ form.tem_hipertensao }}
+                            <label class="form-check-label fw-semibold ms-1" for="{{ form.tem_hipertensao.id_for_label }}">
+                                Hipertensão Arterial
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-check p-3 border rounded bg-light">
+                            {{ form.tem_dislipidemia }}
+                            <label class="form-check-label fw-semibold ms-1" for="{{ form.tem_dislipidemia.id_for_label }}">
+                                Dislipidemia (Colesterol/Triglicerídeos)
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-check p-3 border rounded bg-light">
+                            {{ form.tem_obesidade }}
+                            <label class="form-check-label fw-semibold ms-1" for="{{ form.tem_obesidade.id_for_label }}">
+                                Obesidade diagnosticada
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2">
+                    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">Cancelar</a>
+                    <button type="submit" class="btn btn-vom-primary px-4">Salvar Perfil</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,115 @@
+{% extends 'nutricao/base.html' %}
+
+{% block title %}Meus Exames | VOM{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card card-vom p-4">
+            <h1 class="h5 fw-bold mb-1" style="color: var(--vom-primary);">Registrar Novo Exame</h1>
+            <p class="text-muted small mb-3">
+                Potássio e Fósforo têm validade clínica de 45 dias; os demais exames de 90 dias.
+            </p>
+
+            <form method="post" novalidate>
+                {% csrf_token %}
+
+                <div class="mb-3">
+                    <label for="id_tipo_exame" class="form-label fw-semibold">Tipo de Exame</label>
+                    {{ form.tipo_exame }}
+                    {% for error in form.tipo_exame.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                </div>
+
+                <div class="mb-3">
+                    <label for="id_valor" class="form-label fw-semibold">Resultado Numérico</label>
+                    {{ form.valor }}
+                    {% for error in form.valor.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                </div>
+
+                <div class="mb-3">
+                    <label for="id_data_realizacao" class="form-label fw-semibold">Data da Coleta</label>
+                    {{ form.data_realizacao }}
+                    {% for error in form.data_realizacao.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                </div>
+
+                <div class="mb-4" id="grupo_momento_coleta">
+                    <label for="id_momento_coleta" class="form-label fw-semibold">Momento da Coleta (Potássio)</label>
+                    {{ form.momento_coleta }}
+                    <div class="form-text small">Para avaliação precisa, informe se a coleta foi antes ou após a sessão.</div>
+                </div>
+
+                <button type="submit" class="btn btn-vom-primary w-100 py-2">Salvar Resultado</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card card-vom p-4">
+            <h2 class="h5 fw-bold mb-3" style="color: var(--vom-primary);">Histórico de Exames Registrados</h2>
+
+            {% if historico_exames %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Exame</th>
+                                <th>Resultado</th>
+                                <th>Data</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ex in historico_exames %}
+                                <tr>
+                                    <td>
+                                        <span class="fw-semibold">{{ ex.get_tipo_exame_display }}</span>
+                                        {% if ex.tipo_exame == 'POTASSIO' %}
+                                            <br><small class="text-muted">{{ ex.get_momento_coleta_display }}</small>
+                                        {% endif %}
+                                    </td>
+                                    <td class="fw-semibold">{{ ex.valor }} {{ ex.unidade }}</td>
+                                    <td>{{ ex.data_realizacao|date:"d/m/Y" }}</td>
+                                    <td>
+                                        {% if ex.esta_valido %}
+                                            <span class="badge" style="background-color: var(--vom-success);">Válido</span>
+                                        {% else %}
+                                            <span class="badge" style="background-color: var(--vom-warning);">Expirado</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-muted small mb-0">Nenhum exame cadastrado até o momento.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const selectExame = document.getElementById('id_tipo_exame');
+        const grupoColeta = document.getElementById('grupo_momento_coleta');
+        const selectColeta = document.getElementById('id_momento_coleta');
+
+        function atualizarVisibilidadeColeta() {
+            if (selectExame.value === 'POTASSIO') {
+                grupoColeta.style.display = 'block';
+                if (selectColeta.value === 'NAO_APLICAVEL') {
+                    selectColeta.value = 'PRE_DIALISE';
+                }
+            } else {
+                grupoColeta.style.display = 'none';
+                selectColeta.value = 'NAO_APLICAVEL';
+            }
+        }
+
+        selectExame.addEventListener('change', atualizarVisibilidadeColeta);
+        atualizarVisibilidadeColeta();
+    });
+</script>
+{% endblock %}
